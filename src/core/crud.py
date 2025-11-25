@@ -25,6 +25,28 @@ class CRUDBase(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
             page_size
         ).order_by(*order)
 
+    async def list_with_joins(
+        self, 
+        page: int, 
+        page_size: int, 
+        search: Q = Q(), 
+        order: list = [],
+        select_related: list = [],
+        prefetch_related: list = []
+    ) -> tuple[Total, list[ModelType]]:
+        """支持关联查询的列表方法"""
+        query = self.model.filter(search)
+        
+        # 添加关联查询
+        if select_related:
+            query = query.select_related(*select_related)
+        if prefetch_related:
+            query = query.prefetch_related(*prefetch_related)
+        
+        return await query.count(), await query.offset((page - 1) * page_size).limit(
+            page_size
+        ).order_by(*order)
+
     async def create(self, obj_in: CreateSchemaType) -> ModelType:
         if isinstance(obj_in, dict):
             obj_dict = obj_in

@@ -149,23 +149,33 @@ class UserService(BaseService):
         return filters
 
     async def _transform_user_list_with_dept(self, items) -> list[dict]:
-        """转换用户列表数据并关联部门信息"""
+        """转换用户列表数据并关联部门信息 - 优化N+1查询"""
+        if not items:
+            return []
+
         data = []
-
+        
+        # 提取所有部门ID
+        dept_ids = set()
+        user_dicts = []
         for obj in items:
-            # 转换用户数据，排除密码字段
             user_dict = await obj.to_dict(m2m=True, exclude_fields=["password"])
-
-            # 关联部门信息
-            dept_id = user_dict.pop("dept_id", None)
+            dept_id = user_dict.get("dept_id")
             if dept_id:
-                dept_obj = await dept_repository.get(id=dept_id)
-                user_dict["dept"] = await dept_obj.to_dict() if dept_obj else {}
-            else:
-                user_dict["dept"] = {}
-
+                dept_ids.add(dept_id)
+            user_dicts.append((user_dict, dept_id))
+        
+        # 批量查询部门信息
+        dept_dict = {}
+        if dept_ids:
+            depts = await dept_repository.model.filter(id__in=list(dept_ids)).all()
+            dept_dict = {dept.id: await dept.to_dict() for dept in depts}
+        
+        # 关联部门信息
+        for user_dict, dept_id in user_dicts:
+            user_dict["dept"] = dept_dict.get(dept_id, {})
             data.append(user_dict)
-
+        
         return data
 
 
